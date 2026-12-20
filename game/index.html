@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ECHO FLOCK — thread every ring twice</title>
+<style>
+  /* Warm Editorial: cream paper, ink-brown, terracotta, serif masthead. */
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: #efe0c4;
+    background-image: radial-gradient(ellipse at 50% -10%, #f9eed3 0%, #efe0c4 62%, #e6d2ac 100%);
+    font-family: Georgia, "Times New Roman", serif; color: #3a2a1e;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  header {
+    width: min(1280px, 96vw); display: flex; justify-content: space-between;
+    align-items: baseline; padding: 18px 4px 10px;
+    border-bottom: 3px solid #3a2a1e;
+  }
+  header .brand { font-size: 26px; font-weight: 700; letter-spacing: .04em; }
+  header .brand em { color: #c2502e; font-size: 16px; margin-left: 12px; }
+  header nav { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 13px;
+    letter-spacing: .14em; text-transform: uppercase; }
+  header nav span { margin-left: 22px; }
+  header nav b { color: #c2502e; }
+  main { width: min(1280px, 96vw); padding: 16px 0 8px; }
+  canvas {
+    width: 100%; height: auto; display: block; background: #f7ecd7;
+    border: 2px solid #3a2a1e; box-shadow: 0 18px 44px rgba(74,50,32,.35);
+  }
+  .caption {
+    display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap;
+    padding: 12px 2px 26px; border-top: 1px solid rgba(58,42,30,.5); margin-top: 14px;
+    font-size: 15px; line-height: 1.55;
+  }
+  .caption .lede { max-width: 760px; }
+  .caption .lede b { color: #c2502e; }
+  .keys { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 13px;
+    letter-spacing: .06em; text-transform: uppercase; text-align: right; }
+  .keys b { color: #c2502e; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ECHO FLOCK<em>The Migration Gazette</em></div>
+  <nav><span><b>24</b> cranes</span><span><b>36</b> routes</span><span><b>144</b> rings</span><span><b>12</b> winds</span></nav>
+</header>
+<main>
+  <canvas id="game" width="1280" height="800"></canvas>
+  <div class="caption">
+    <div class="lede">Your <b>24 cranes</b> fly the exact line you flew <b>three seconds ago</b>,
+      strung along a ribbon of light — so thread every gold ring <b>twice</b>: once for you,
+      once for them. A turn that saves you can drag the tail of the V wide of the ring,
+      and the 12 named winds bend the ribbon while you watch.</div>
+    <div class="keys">
+      <b>A/D</b> bank · <b>W/S</b> pitch · mouse steers<br>
+      <b>Q/E</b> flock delay · <b>Shift</b> boost · <b>Space</b> flare<br>
+      <b>C</b> cockpit · <b>M</b> chart · <b>P</b> pause
+    </div>
+  </div>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
