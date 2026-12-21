@@ -1,25 +1,26 @@
-// ECHO FLOCK — your 24 cranes fly the exact line you flew three seconds
-// ago, so thread every ring twice: once for you, once for them ·
-// 36 routes, 144 rings, 12 winds, 60 feathers
+// WINGWALKER — Sinta repairs the plane standing on the wing, and every step she takes rolls you toward her · 36 sorties × 12 faults × 4 weathers × 3 airframes = 5,184 flights
 //
-// A dawn flight game over an archipelago of 18 named roost islands.
-// The biplane records its own line into a ribbon of light; 24 named
-// cranes in a V fly that line at delays of 2.4–3.6 seconds (a Q/E dial
-// stretches or tightens it), and the 12 named wind fields bend the
-// remembered line sideways while they watch. Every one of the 144 gold
-// rings is scored twice — pilot first (the ring half-lights), then the
-// flock centroid — so a turn that saves the pilot can still drag the
-// tail of the V wide. 36 migration routes, 60 named feathers, three
-// modes (Migration, Free Sky, Storm Crossing), lit instruments
-// (altimeter, airspeed, compass, variometer, slip, flock gauge),
-// keyboard + mouse, procedural WebAudio, localStorage save, zero image
-// or audio assets, no network requests. Warm Editorial art direction:
-// cream paper, big serif, terracotta.
+// A dawn flight game over an archipelago of 18 named island strips.
+// Sinta the mechanic stands on the wing: her station IS the centre
+// of gravity, so every step she takes toward a fault rolls the
+// plane toward her and the pilot must counter-bank. 12 faults
+// strike on schedule across 6 systems and keep hurting the plane
+// (power cap, roll pull, drag, shake, fuel leak, stall) until she
+// walks out to the sparking station and repairs it standing there.
+// Grip drains in gusts, bank and shake; rings pay double while she
+// is out on the wing. 36 sorties x 12 faults x 4 weathers x 3
+// airframes = 5,184 flights, 144 rings, 12 named winds, 60 workshop
+// stamps, 8 rival crews, three modes, lit instruments (altimeter,
+// airspeed, compass, variometer, slip, CG beam + grip), keyboard +
+// mouse, procedural WebAudio, localStorage save, zero assets, no
+// network. Warm Editorial art direction: cream paper, big serif,
+// terracotta.
 //
 // This program hands the entry in: it copies game/ and screenshots/
 // beside this file to /output (or $MAKEFUN_OUTPUT_DIR) and writes
-// dossier.json with the vendored make.fun library, verifying first that
-// every screenshot named in shots.json exists. Node 22, stdlib only.
+// dossier.json with the vendored make.fun library, verifying first
+// that every screenshot named in shots.json exists. Node 22,
+// stdlib only.
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -27,7 +28,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
 
-const TITLE = 'ECHO FLOCK — your 24 cranes fly the exact line you flew three seconds ago, so thread every ring twice: once for you, once for them · 36 routes, 144 rings, 12 winds, 60 feathers';
+const TITLE = 'WINGWALKER — Sinta repairs the plane standing on the wing, and every step she takes rolls you toward her · 36 sorties × 12 faults × 4 weathers × 3 airframes = 5,184 flights';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
