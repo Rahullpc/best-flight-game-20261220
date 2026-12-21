@@ -1,11 +1,12 @@
-// ECHO FLOCK — entry point. Screens: magazine-cover title, migration
+// WINGWALKER — entry point. Screens: magazine-cover title, sortie
 // chart (map), chase flight, cockpit, storm crossing. Keyboard + mouse,
-// localStorage save (feathers, best scores, route progress), no network.
+// localStorage save (stamps, best scores, sortie progress), no network.
+// Q/E walks Sinta along the wing; Z cycles the 3 airframes.
 //
 // Shot states for the dossier screenshots (?shot=cover|cockpit|map|storm)
 // place the flight deterministically mid-action and pause it there.
 
-import { ISLANDS, ROUTES, FEATHERS } from './data.js';
+import { ISLANDS, ROUTES, STAMPS, AIRFRAMES, RIVALS, rivalPar } from './data.js';
 import { Flight } from './sim.js';
 import { drawFlight, drawCockpit, drawMap, drawStorm, drawTitle, W, H } from './render.js';
 import { Sound } from './audio.js';
@@ -17,14 +18,14 @@ const sound = new Sound();
 const save = loadSave();
 function loadSave() {
   try {
-    const s = JSON.parse(localStorage.getItem('echo-flock') || '{}');
-    return { feathers: new Set(s.feathers || []), best: s.best || {}, route: s.route || 0 };
-  } catch { return { feathers: new Set(), best: {}, route: 0 }; }
+    const s = JSON.parse(localStorage.getItem('wingwalker') || '{}');
+    return { stamps: new Set(s.stamps || []), best: s.best || {}, route: s.route || 0, airframe: s.airframe || 0 };
+  } catch { return { stamps: new Set(), best: {}, route: 0, airframe: 0 }; }
 }
 function storeSave() {
   try {
-    localStorage.setItem('echo-flock', JSON.stringify({
-      feathers: [...save.feathers], best: save.best, route: save.route,
+    localStorage.setItem('wingwalker', JSON.stringify({
+      stamps: [...save.stamps], best: save.best, route: save.route, airframe: save.airframe,
     }));
   } catch { /* private mode: play on without saving */ }
 }
@@ -32,7 +33,7 @@ function storeSave() {
 let screen = 'title';           // title | map | flight
 let mode = 'migration';
 let routeId = save.route % 36;
-let flight = new Flight(routeId, mode);
+let flight = new Flight(routeId, mode, save.airframe);
 let cockpit = false;
 let paused = false;
 const keys = new Set();
@@ -41,93 +42,59 @@ let mouseSteer = null;
 function startRoute(id, m) {
   routeId = ((id % 36) + 36) % 36;
   mode = m;
-  flight = new Flight(routeId, mode);
+  flight = new Flight(routeId, mode, save.airframe);
   cockpit = false; paused = false;
   screen = 'flight';
   sound.start();
 }
 
-function awardFeathers(f) {
+function awardStamps(f) {
   const got = [];
   const give = (kindIdx) => {
-    const feather = FEATHERS.find((x) => x.id % 12 === kindIdx && !save.feathers.has(x.id));
-    if (feather) { save.feathers.add(feather.id); got.push(feather.name); }
+    const stamp = STAMPS.find((x) => x.id % 12 === kindIdx && !save.stamps.has(x.id));
+    if (stamp) { save.stamps.add(stamp.id); got.push(stamp.name); }
   };
-  if (f.rings.some((r) => r.pilot && r.flock)) give(0);
-  if (f.landed && f.onLine === 24) give(1);
-  if (f.landed && f.landed.grade === 'GREASED') give(2);
-  if (f.events.some((e) => e.type === 'ring-flock' && e.onLine === 24)) give(10);
-  if (f.landed && f.mode === 'storm') give(8);
-  if (f.landed && f.stallCount === 0) give(9);
-  if (f.landed && f.route.dist > 6000) give(11);
-  if (f.landed && f.lightLeft > f.route.lightSec / 2) give(5);
+  if (f.repaired >= 1) give(0);
+  if (f.wingRings() >= 1) give(1);
+  if (f.events.some((e) => e.type === 'ring' && e.balanced)) give(2);
+  if (f.walker.tipTime > 0) give(3);
+  if (f.landed && f.walker.slips === 0) give(4);
+  if (f.landed && f.landed.grade === 'GREASED') give(5);
+  if (f.weather.id === 'hujan' && f.repaired >= 1) give(6);
+  if (f.repaired >= 3) give(7);
+  if (f.counterBankTime > 3) give(8);
+  if (f.events.some((e) => e.type === 'repaired' && e.fast)) give(9);
+  if (f.landed && f.route.dist > 6000) give(10);
+  const bestPar = Math.max(...RIVALS.map((_, i) => rivalPar(f.route.id, i)));
+  if (f.landed && f.score > bestPar) give(11);
   return got;
 }
 
 let endNote = '';
 function onFlightEnd() {
   const f = flight;
-  const got = awardFeathers(f);
+  const got = awardStamps(f);
   if (f.score > (save.best[routeId] || 0)) save.best[routeId] = f.score;
   if (f.landed && mode === 'migration') save.route = (routeId + 1) % 36;
   storeSave();
   endNote = f.landed
     ? `${f.landed.grade} landing at ${ISLANDS[f.route.to].name} · score ${f.score}`
-      + (got.length ? ` · feather: ${got.join(', ')}` : '')
+      + (got.length ? ` \u00b7 stamp: ${got.join(', ')}` : '')
       + ' · Enter: next route · M: chart'
-    : `Down short of ${ISLANDS[f.route.to].name} — the flock circles above. Enter: fly it again · M: chart`;
+    : `Down short of ${ISLANDS[f.route.to].name} \u2014 Sinta is fine, the plane is not. Enter: fly it again \u00b7 M: chart`;
 }
 
 // --- deterministic shot states -------------------------------------------
-// Fly a scripted line so the ribbon, the V and a half-lit ring are all
-// genuinely in frame: straight, a banked turn, straight through ring 1.
+// Place the flight mid-action with the hook in frame: Sinta out on
+// the wing at a live fault, plane rolling toward her, ring ahead.
 function scriptedFlight(route, m, seconds, steer) {
-  const f = new Flight(route, m);
+  const f = new Flight(route, m, save.airframe);
   const dt = 1 / 30;
   for (let t = 0; t < seconds; t += dt) f.step(dt, steer(t, f));
   return f;
 }
-function setupShot(name) {
-  if (name === 'cover') {
-    // Route 14 (id 13): aim the plane at ring 2 with ring 1 half-lit
-    // behind — pilot through, flock still coming down the ribbon.
-    flight = scriptedFlight(15, 'migration', 26, (t, f) => aimAt(f, f.rings[1], t));
-    forceHalfLit(flight);
-    screen = 'flight'; cockpit = false;
-  } else if (name === 'cockpit') {
-    flight = scriptedFlight(15, 'migration', 30, (t, f) => aimAt(f, null, t));
-    // Final approach: low, slow, strip ahead, flock streaming past.
-    const dest = ISLANDS[flight.route.to];
-    flight.heading = Math.atan2(dest.z - flight.z, dest.x - flight.x);
-    flight.x = dest.x - Math.cos(flight.heading) * 1550;
-    flight.z = dest.z - Math.sin(flight.heading) * 1550;
-    flight.alt = dest.alt + 165; flight.speedKt = 74; flight.vspeed = -1.8;
-    flight.history = flight.history.map((p, i) => ({
-      ...p,
-      x: flight.x - Math.cos(flight.heading) * (flight.history.length - i) * 16
-        - Math.sin(flight.heading) * Math.sin(i / flight.history.length * Math.PI) * 240,
-      z: flight.z - Math.sin(flight.heading) * (flight.history.length - i) * 16
-        + Math.cos(flight.heading) * Math.sin(i / flight.history.length * Math.PI) * 240,
-      alt: flight.alt + (flight.history.length - i) * 1.1,
-      heading: flight.heading,
-    }));
-    flight.updateFlock(0);
-    screen = 'flight'; cockpit = true;
-  } else if (name === 'map') {
-    flight = new Flight(13, 'migration');
-    routeId = 13;
-    screen = 'map';
-  } else if (name === 'storm') {
-    flight = scriptedFlight(11, 'storm', 30, (t, f) => aimAt(f, f.rings[2], t));
-    forceHalfLit(flight);
-    flight.pilotPts = 300; flight.flockPts = 460; flight.score = 760;
-    for (let i = 0; i < 23; i++) save.feathers.add(i * 2);
-    screen = 'flight'; cockpit = false; mode = 'storm';
-  }
-  paused = true;
-}
-// Steer toward a ring (or the destination) with a gentle S so the
-// ribbon curves and the V visibly follows the curve.
+// Steer toward a ring (or the destination), counter-banking against
+// Sinta's CG pull so the line stays flyable.
 function aimAt(f, ring, t) {
   const target = ring || ISLANDS[f.route.to];
   const want = Math.atan2(target.z - f.z, target.x - f.x);
@@ -136,40 +103,73 @@ function aimAt(f, ring, t) {
   while (d < -Math.PI) d += Math.PI * 2;
   const targetAlt = ring ? ring.alt : 560;
   return {
-    bank: Math.max(-0.8, Math.min(0.8, d * 1.6)) + Math.sin(t * 0.45) * 0.22,
+    bank: Math.max(-1, Math.min(1, d * 1.6 - f.cg)) + Math.sin(t * 0.45) * 0.12,
     pitch: Math.max(-0.6, Math.min(0.6, (targetAlt - f.alt) / 220)),
-    boost: false, flare: false, delay: 0,
+    boost: false, flare: false, walk: 0,
   };
 }
-function forceHalfLit(f) {
-  // Ring 1: pilot through, flock not yet. Ring 2 ahead untouched.
-  f.rings[0].pilot = true; f.rings[0].flock = true;
-  f.rings[1].pilot = true; f.rings[1].flock = false;
-  f.pilotPts = Math.max(f.pilotPts, 200);
-  f.flockPts = Math.max(f.flockPts, 215);
-  f.score = f.pilotPts + f.flockPts;
-  // Place the plane just past ring 2, heading at ring 3, so the
-  // half-lit ring hangs in frame ahead of the flock.
-  const r2 = f.rings[1], r3 = f.rings[2];
-  f.heading = Math.atan2(r3.z - r2.z, r3.x - r2.x);
-  f.x = r2.x + Math.cos(f.heading) * 95;
-  f.z = r2.z + Math.sin(f.heading) * 95;
-  f.alt = r2.alt + 26;
-  f.speedKt = 92; f.vspeed = 1.2; f.bank = 0.18;
-  // Ribbon: a curving line through ring 2, so the V streams through it.
-  f.history = [];
-  for (let i = 60; i >= 0; i--) {
-    const back = i * 3.9;
-    const bend = Math.sin(i / 60 * Math.PI) * 85;
-    f.history.push({
-      t: f.t - i / 12,
-      x: f.x - Math.cos(f.heading) * back - Math.sin(f.heading) * bend,
-      z: f.z - Math.sin(f.heading) * back + Math.cos(f.heading) * bend,
-      alt: f.alt - i * 0.3,
-      heading: f.heading + Math.cos(i / 60 * Math.PI) * 0.24,
-    });
+function setupShot(name) {
+  if (name === 'cover') {
+    flight = scriptedFlight(16, 'migration', 20, (t, f) => aimAt(f, f.rings[1], t));
+    stageCover(flight);
+    screen = 'flight'; cockpit = false;
+  } else if (name === 'cockpit') {
+    flight = scriptedFlight(16, 'migration', 24, (t, f) => aimAt(f, null, t));
+    const dest = ISLANDS[flight.route.to];
+    flight.heading = Math.atan2(dest.z - flight.z, dest.x - flight.x);
+    flight.x = dest.x - Math.cos(flight.heading) * 1550;
+    flight.z = dest.z - Math.sin(flight.heading) * 1550;
+    flight.alt = dest.alt + 165; flight.speedKt = 74; flight.vspeed = -1.8;
+    // Sinta hurrying inboard from a right-wing repair for touchdown.
+    flight.walker.station = 0.58; flight.walker.grip = 0.72;
+    flight.cg = flight.walker.station * flight.airframe.cgGain;
+    flight.roll = -0.18;
+    flight.activeFaults = [];
+    flight.repaired = 2;
+    screen = 'flight'; cockpit = true;
+  } else if (name === 'map') {
+    flight = new Flight(13, 'migration', save.airframe);
+    routeId = 13;
+    screen = 'map';
+  } else if (name === 'storm') {
+    flight = scriptedFlight(11, 'storm', 24, (t, f) => aimAt(f, f.rings[2], t));
+    stageCover(flight, true);
+    flight.ringPts = 340; flight.repairPts = 420;
+    flight.score = flight.ringPts + flight.repairPts;
+    for (let i = 0; i < 23; i++) save.stamps.add(i * 2);
+    screen = 'flight'; cockpit = false; mode = 'storm';
   }
-  f.updateFlock(0);
+  paused = true;
+}
+// The cover composition: plane just short of ring 3 (ring ahead,
+// unobscured), Sinta out on the right wing repairing the aileron
+// cable fault, plane rolling toward her, one ring already banked.
+function stageCover(f, storm = false) {
+  const r2 = f.rings[1], r3 = f.rings[2];
+  f.rings[0].done = true; f.rings[0].wing = true;
+  f.rings[1].done = true; f.rings[1].wing = false;
+  f.heading = Math.atan2(r3.z - r2.z, r3.x - r2.x);
+  const back = storm ? 150 : 110;
+  f.x = r3.x - Math.cos(f.heading) * back;
+  f.z = r3.z - Math.sin(f.heading) * back;
+  f.alt = r3.alt - 12;
+  f.speedKt = 92; f.vspeed = 1.2;
+  f.walker.station = 0.82;
+  f.walker.grip = storm ? 0.44 : 0.68;
+  f.walker.walking = 0;
+  f.cg = f.walker.station * f.airframe.cgGain;
+  f.bank = -0.34;                       // pilot counter-banking
+  f.roll = f.bank + f.cg + 0.34;        // fault pull included: still rolling right
+  f.repaired = storm ? 2 : 1;
+  f.activeFaults = [{
+    fault: { id: 'aileron-r', name: 'Right aileron cable slack', system: 'controls',
+      station: 0.82, repairSec: 8, effect: { roll: 0.34 },
+      blurb: 'she rolls right on her own' },
+    since: f.t - 9, progress: storm ? 0.3 : 0.55,
+  }];
+  f.walker.repairing = 'aileron-r';
+  f.ringPts = 300; f.repairPts = 240;
+  f.score = f.ringPts + f.repairPts;
 }
 
 // --- input ----------------------------------------------------------------
@@ -177,6 +177,11 @@ addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   keys.add(k);
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+  if (k === 'z' && screen !== 'flight') {
+    save.airframe = (save.airframe + 1) % AIRFRAMES.length;
+    storeSave();
+    flight = new Flight(routeId, mode, save.airframe);
+  }
   if (screen === 'title') {
     if (k === '1') mode = 'migration';
     if (k === '2') mode = 'free';
@@ -240,7 +245,7 @@ function readInput() {
     bank, pitch,
     boost: keys.has('shift'),
     flare: keys.has(' '),
-    delay: (keys.has('e') ? 1 : 0) - (keys.has('q') ? 1 : 0),
+    walk: (keys.has('e') || keys.has('l') ? 1 : 0) - (keys.has('q') || keys.has('j') ? 1 : 0),
   };
 }
 
@@ -260,8 +265,10 @@ function frame(now) {
     sound.update(flight);
     for (; seenEvents < flight.events.length; seenEvents++) {
       const e = flight.events[seenEvents];
-      if (e.type === 'ring-pilot') sound.ringPilot();
-      if (e.type === 'ring-flock') sound.ringFlock();
+      if (e.type === 'ring') sound.ringPilot();
+      if (e.type === 'repaired') sound.ringFlock();
+      if (e.type === 'fault') sound.stall();
+      if (e.type === 'slip') sound.stall();
       if (e.type === 'stall') sound.stall();
       if (e.type === 'landed') sound.landed(e.grade);
     }
@@ -273,7 +280,7 @@ function frame(now) {
   if (screen === 'title') drawTitle(ctx, flight, mode, routeId);
   else if (screen === 'map') drawMap(ctx, flight, routeId);
   else if (cockpit) drawCockpit(ctx, flight);
-  else if (mode === 'storm' || shot === 'storm') drawStorm(ctx, flight, save.feathers);
+  else if (mode === 'storm' || shot === 'storm') drawStorm(ctx, flight, save.stamps);
   else drawFlight(ctx, flight, 'dawn');
 
   if (screen === 'flight' && (flight.landed || flight.crashed) && endNote) {
@@ -289,7 +296,7 @@ function frame(now) {
     ctx.save();
     ctx.fillStyle = 'rgba(58,42,30,.55)'; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#f7ecd7'; ctx.font = '700 44px Georgia, serif'; ctx.textAlign = 'center';
-    ctx.fillText('Paused — the flock waits on your line', W / 2, H / 2);
+    ctx.fillText('Paused \u2014 Sinta holds on', W / 2, H / 2);
     ctx.restore();
   }
   requestAnimationFrame(frame);
@@ -297,4 +304,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Hooks for headless playtests (not used by the game itself).
-window.__echo = { get flight() { return flight; }, get screen() { return screen; }, startRoute, setupShot };
+window.__wing = { get flight() { return flight; }, get screen() { return screen; }, startRoute, setupShot };
