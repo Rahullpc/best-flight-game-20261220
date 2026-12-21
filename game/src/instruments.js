@@ -1,4 +1,4 @@
-// ECHO FLOCK — lit instruments and editorial HUD panels.
+// WINGWALKER — lit instruments and editorial HUD panels.
 // Warm Editorial: cream paper, ink-brown text, terracotta accents,
 // hairline rules, big serif numerals. No neon, no glassmorphism.
 
@@ -31,10 +31,10 @@ export function masthead(ctx, W, left, right) {
   ctx.fillStyle = INK;
   ctx.font = `700 30px ${SERIF}`;
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.fillText('ECHO FLOCK', 26, 30);
+  ctx.fillText('WINGWALKER', 26, 30);
   ctx.font = `italic 17px ${SERIF}`;
   ctx.fillStyle = TERRA;
-  ctx.fillText('The Migration Gazette', 232, 32);
+  ctx.fillText('The Workshop Gazette', 268, 32);
   ctx.font = `600 15px ${SANS}`;
   ctx.fillStyle = INK; ctx.textAlign = 'right';
   ctx.fillText(left, W - 26, 22);
@@ -107,7 +107,7 @@ export function compass(ctx, cx, cy, r, headingDeg) {
   ctx.restore();
 }
 
-// Bottom instrument strip: five lit gauges + flock gauge, on paper.
+// Bottom instrument strip: five lit gauges + CG beam, on paper.
 export function instrumentStrip(ctx, W, H, f) {
   const y = H - 148;
   panel(ctx, 18, y, W - 36, 130, 0.96);
@@ -118,23 +118,63 @@ export function instrumentStrip(ctx, W, H, f) {
   compass(ctx, 385, cy, r, hdg);
   gauge(ctx, 525, cy, r, 'VARIOMETER', f.vspeed, -12, 12, 'm/s', (v) => (v >= 0 ? '+' : '') + v.toFixed(1));
   gauge(ctx, 665, cy, r, 'SLIP · BANK', f.bank * 45, -45, 45, 'degrees');
-  // Flock gauge: 24 crane ticks, terracotta when on line.
+  // CG beam: a balance beam that tilts with Sinta's station.
+  // Her dot rides the beam; the needle shows roll pull. Grip bar
+  // underneath drains as she tires out on the wing.
   const fx = 770, fw = W - fx - 44;
   ctx.save();
   ctx.fillStyle = INK; ctx.textAlign = 'left';
   ctx.font = `700 13px ${SANS}`;
-  ctx.fillText('FLOCK GAUGE — CRANES ON LINE', fx, y + 30);
-  ctx.font = `700 44px ${SERIF}`;
-  ctx.fillText(`${f.onLine}/24`, fx, y + 78);
-  ctx.font = `italic 16px ${SERIF}`; ctx.fillStyle = TERRA;
-  ctx.fillText(`delay ${(3.0 * f.delayDial).toFixed(1)}s · Q/E dial`, fx + 128, y + 74);
-  for (let i = 0; i < 24; i++) {
-    const tx = fx + (i % 12) * (fw / 12), ty = y + 92 + Math.floor(i / 12) * 20;
-    ctx.fillStyle = f.cranes[i].onLine ? TERRA : 'rgba(58,42,30,.25)';
-    ctx.beginPath();
-    ctx.moveTo(tx, ty + 7); ctx.lineTo(tx + 11, ty); ctx.lineTo(tx + 22, ty + 7);
-    ctx.lineTo(tx + 11, ty + 4); ctx.closePath(); ctx.fill();
+  ctx.fillText('CENTRE OF GRAVITY — SINTA ON THE WING', fx, y + 26);
+  const beamY = y + 58, beamW = fw - 90;
+  const tilt = f.cg * 26;
+  ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(fx, beamY - tilt); ctx.lineTo(fx + beamW, beamY + tilt);
+  ctx.stroke();
+  // Fulcrum + level marks.
+  ctx.beginPath();
+  ctx.moveTo(fx + beamW / 2 - 10, beamY + 18); ctx.lineTo(fx + beamW / 2, beamY + 2);
+  ctx.lineTo(fx + beamW / 2 + 10, beamY + 18); ctx.closePath();
+  ctx.fillStyle = TERRA; ctx.fill();
+  for (const m of [-1, -0.5, 0, 0.5, 1]) {
+    const mx = fx + (m + 1) / 2 * beamW, my = beamY + m * tilt;
+    ctx.strokeStyle = 'rgba(58,42,30,.55)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(mx, my - 7); ctx.lineTo(mx, my + 7); ctx.stroke();
   }
+  // Fault stations burn on the beam until repaired.
+  for (const a of f.activeFaults) {
+    const mx = fx + (a.fault.station + 1) / 2 * beamW;
+    const my = beamY + a.fault.station * tilt;
+    ctx.beginPath(); ctx.arc(mx, my, 9, 0, 6.29);
+    ctx.fillStyle = '#e2572b'; ctx.fill();
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = PAPER; ctx.font = `700 12px ${SANS}`; ctx.textAlign = 'center';
+    ctx.fillText('!', mx, my + 4);
+    if (a.progress > 0) {
+      ctx.beginPath(); ctx.arc(mx, my, 13, -Math.PI / 2, -Math.PI / 2 + a.progress * 6.29);
+      ctx.strokeStyle = '#7fae4c'; ctx.lineWidth = 4; ctx.stroke();
+    }
+  }
+  // Sinta herself, a terracotta dot with a white ring.
+  const sx = fx + (f.walker.station + 1) / 2 * beamW;
+  const sy = beamY + f.walker.station * tilt;
+  ctx.beginPath(); ctx.arc(sx, sy - 12, 10, 0, 6.29);
+  ctx.fillStyle = TERRA; ctx.fill();
+  ctx.strokeStyle = PAPER; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = INK; ctx.font = `700 30px ${SERIF}`; ctx.textAlign = 'left';
+  ctx.fillText(f.cg >= 0 ? `+${f.cg.toFixed(2)}` : f.cg.toFixed(2), fx + beamW + 14, beamY + 10);
+  ctx.font = `italic 14px ${SERIF}`; ctx.fillStyle = TERRA;
+  ctx.fillText('roll pull', fx + beamW + 14, beamY + 30);
+  // Grip bar.
+  ctx.fillStyle = INK; ctx.font = `700 12px ${SANS}`;
+  ctx.fillText('SINTA GRIP', fx, y + 102);
+  ctx.strokeStyle = INK; ctx.lineWidth = 1.4;
+  ctx.strokeRect(fx + 86, y + 92, beamW - 86, 13);
+  ctx.fillStyle = f.walker.grip > 0.35 ? '#7fae4c' : '#e2572b';
+  ctx.fillRect(fx + 88, y + 94, (beamW - 90) * f.walker.grip, 9);
+  ctx.font = `italic 15px ${SERIF}`; ctx.fillStyle = TERRA;
+  ctx.fillText('Q/E walk her', fx + beamW + 14, y + 104);
   ctx.restore();
 }
 
@@ -166,19 +206,30 @@ export function routeBanner(ctx, f, route, fromName, toName) {
   panel(ctx, 18, 82, w, 74, 0.94);
   ctx.save();
   ctx.fillStyle = TERRA; ctx.font = `700 14px ${SANS}`; ctx.textAlign = 'left';
-  ctx.fillText(`ROUTE ${route.id + 1} OF 36 · ${route.season.toUpperCase()} MIGRATION`, 38, 108);
+  ctx.fillText(`SORTIE ${route.id + 1} OF 36 · ${route.season.toUpperCase()} · ${f.airframe.name.toUpperCase()}`, 38, 108);
   ctx.fillStyle = INK; ctx.font = `700 25px ${SERIF}`;
   ctx.fillText(title, 38, 140);
   ctx.restore();
 }
 
-export function flockBanner(ctx, f) {
-  panel(ctx, 18, 168, 540, 52, 0.92);
+export function faultBanner(ctx, f) {
+  panel(ctx, 18, 168, 560, 56, 0.94);
   ctx.save();
-  ctx.fillStyle = INK; ctx.font = `700 21px ${SERIF}`; ctx.textAlign = 'left';
-  const done = f.ringsDone(), half = f.ringsHalf();
-  ctx.fillText(`FLOCK DELAY ${(3.0 * f.delayDial).toFixed(1)}s · cranes on line ${f.onLine}/24`, 38, 192);
-  ctx.font = `16px ${SANS}`; ctx.fillStyle = '#6d5138';
-  ctx.fillText(`rings threaded twice ${done}/4${half ? ` · ${half} half-lit, flock still coming` : ''} · score ${f.score}`, 38, 213);
+  ctx.textAlign = 'left';
+  const nf = f.nextFault();
+  if (nf) {
+    const side = nf.fault.station > 0.25 ? 'RIGHT WING' : nf.fault.station < -0.25 ? 'LEFT WING' : 'FUSELAGE';
+    const arrow = nf.fault.station > f.walker.station + 0.1 ? 'walk her right \u25b6'
+      : nf.fault.station < f.walker.station - 0.1 ? '\u25c0 walk her left' : 'she is on it — hold still';
+    ctx.fillStyle = '#b83a1e'; ctx.font = `700 21px ${SERIF}`;
+    ctx.fillText(`\u26a0 ${nf.fault.name} — ${side}`, 38, 194);
+    ctx.font = `16px ${SANS}`; ctx.fillStyle = '#6d5138';
+    ctx.fillText(`${nf.fault.blurb} · ${arrow} · rings ${f.ringsDone()}/4 · score ${f.score}`, 38, 216);
+  } else {
+    ctx.fillStyle = INK; ctx.font = `700 21px ${SERIF}`;
+    ctx.fillText(`All systems sound — ${f.repaired} repaired this sortie`, 38, 194);
+    ctx.font = `16px ${SANS}`; ctx.fillStyle = '#6d5138';
+    ctx.fillText(`Sinta ${Math.abs(f.walker.station) > 0.45 ? 'out on the wing: rings pay double' : 'centred'} · rings ${f.ringsDone()}/4 · score ${f.score}`, 38, 216);
+  }
   ctx.restore();
 }
