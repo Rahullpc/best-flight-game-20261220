@@ -1,5 +1,5 @@
-// ECHO FLOCK — procedural WebAudio: engine putter, slipstream wind,
-// crane calls when a ring completes twice, stall horn. No audio files.
+// WINGWALKER — procedural WebAudio: engine putter, slipstream wind,
+// a bright chime for rings and repairs, stall horn. No audio files.
 export class Sound {
   constructor() { this.ctx = null; }
   start() {
@@ -49,7 +49,7 @@ export class Sound {
     o.start(); o.stop(c.currentTime + dur);
   }
   ringPilot() { this.tone(880, 0.35, 'sine', 0.1); }
-  ringFlock() { // crane bugle: two falling calls
+  ringFlock() { // repair chime: two falling notes
     this.tone(1240, 0.4, 'triangle', 0.12, -420);
     setTimeout(() => this.tone(1170, 0.45, 'triangle', 0.1, -380), 130);
   }
